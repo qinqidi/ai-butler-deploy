@@ -1,0 +1,196 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============ 用户与认证 ============
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  realName     String
+  phone        String?
+  email        String?
+  emailVerified Boolean @default(false)
+  wechatId     String?  @unique
+  role         String   @default("client")
+  avatar       String?
+  company      String?
+  source       String?
+  tags         String?
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  orders   Order[]
+  messages Message[]
+
+  @@map("users")
+}
+
+// ============ 服务目录 ============
+
+model Service {
+  id          String   @id @default(cuid())
+  title       String
+  slug        String   @unique
+  category    String
+  tier        String
+  description String
+  summary     String
+  icon        String?
+  coverImage  String?
+  priceMin    Float
+  priceMax    Float
+  priceUnit   String   @default("元")
+  deliveryMin Int
+  deliveryMax Int
+  features    String?
+  faq         String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  orders Order[]
+
+  @@map("services")
+}
+
+// ============ 订单 ============
+
+model Order {
+  id          String   @id @default(cuid())
+  orderNo     String   @unique
+  title       String
+  description String?
+  status      String   @default("pending")
+
+  serviceId String?
+  service   Service? @relation(fields: [serviceId], references: [id])
+  clientId  String
+  client    User     @relation(fields: [clientId], references: [id])
+
+  quotedPrice  Float?
+  paidAmount   Float    @default(0)
+  totalAmount  Float    @default(0)
+
+  requirements String?
+  adminNotes   String?
+  clientNotes  String?
+
+  deadline    DateTime?
+  startedAt   DateTime?
+  deliveredAt DateTime?
+
+  milestones Milestone[]
+  files      File[]
+  messages   Message[]
+  payments   Payment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("orders")
+}
+
+// ============ 里程碑 ============
+
+model Milestone {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  amount      Float
+  status      String    @default("pending")
+  sortOrder   Int       @default(0)
+  dueDate     DateTime?
+
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  payments Payment[]
+
+  @@map("milestones")
+}
+
+// ============ 文件 ============
+
+model File {
+  id            String  @id @default(cuid())
+  fileName      String
+  fileUrl       String
+  fileSize      Int
+  mimeType      String
+  type          String  @default("attachment")
+  isWatermarked Boolean @default(false)
+  uploadedBy    String
+  orderId       String
+  order         Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@map("files")
+}
+
+// ============ 消息/沟通 ============
+
+model Message {
+  id       String  @id @default(cuid())
+  content  String
+  type     String  @default("text")
+  isRead   Boolean @default(false)
+  senderId String
+  sender   User    @relation(fields: [senderId], references: [id])
+  orderId  String
+  order    Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@map("messages")
+}
+
+// ============ 支付记录 ============
+
+model Payment {
+  id            String    @id @default(cuid())
+  amount        Float
+  method        String
+  transactionId String?
+  status        String    @default("pending")
+  phase         String
+  note          String?
+
+  orderId     String
+  order       Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  milestoneId String?
+  milestone   Milestone? @relation(fields: [milestoneId], references: [id])
+
+  paidAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@map("payments")
+}
+
+// ============ 案例/作品集 ============
+
+model Portfolio {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  category    String
+  coverImage  String
+  images      String?
+  tags        String?
+  clientName  String?
+  isPublic    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("portfolios")
+}

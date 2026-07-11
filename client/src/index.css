@@ -1,0 +1,311 @@
+@import "tailwindcss";
+
+/* ============================================
+   AI技术管家 - 全局设计系统 (Design Tokens)
+   ============================================ */
+
+:root {
+  /* === 色彩体系 === */
+  --color-primary: #2563EB;
+  --color-primary-hover: #1D4ED8;
+  --color-primary-light: #3B82F6;
+  --color-primary-bg: #EFF6FF;
+  --color-primary-border: #BFDBFE;
+
+  /* 背景层级 */
+  --bg-base: #F8FAFC;
+  --bg-card: #FFFFFF;
+  --bg-elevated: #FFFFFF;
+
+  /* 文字层级 */
+  --text-heading: #1E293B;
+  --text-body: #334155;
+  --text-muted: #64748B;
+  --text-light: #94A3B8;
+
+  /* 状态色 */
+  --color-success: #059669;
+  --color-success-bg: #F0FDF4;
+  --color-warning: #D97706;
+  --color-warning-bg: #FFFBEB;
+  --color-error: #DC2626;
+  --color-error-bg: #FEF2F2;
+  --color-info: #2563EB;
+  --color-info-bg: #EFF6FF;
+
+  /* 分隔线 */
+  --border-light: #E2E8F0;
+  --border-medium: #CBD5E1;
+
+  /* === 阴影系统 === */
+  --shadow-xs: 0 1px 2px rgba(0,0,0,0.04);
+  --shadow-sm: 0 1px 3px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.03);
+  --shadow-md: 0 4px 12px rgba(0,0,0,0.06), 0 8px 24px rgba(0,0,0,0.04);
+  --shadow-lg: 0 8px 24px rgba(37,99,235,0.08);
+  --shadow-hover: 0 8px 24px rgba(37,99,235,0.12);
+
+  /* === 圆角系统 === */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-full: 9999px;
+
+  /* === 间距基准 === */
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 12px;
+  --spacing-lg: 16px;
+  --spacing-xl: 24px;
+  --spacing-2xl: 32px;
+  --spacing-3xl: 48px;
+
+  /* === 字体栈 === */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+
+  /* === 过渡 === */
+  --transition-fast: 0.15s ease;
+  --transition-normal: 0.25s ease;
+  --transition-slow: 0.35s ease;
+
+  /* === 布局 === */
+  --sidebar-width: 240px;
+  --sidebar-collapsed-width: 64px;
+  --header-height: 64px;
+  --content-max-width: 1400px;
+}
+
+/* === 全局重置 === */
+*,
+*::before,
+*::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-body);
+  background-color: var(--bg-base);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* === 自定义滚动条 === */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-medium);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-light);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* === 全局焦点样式（无障碍） === */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* === 通用过渡类 === */
+.transition-base {
+  transition: all var(--transition-normal);
+}
+
+/* === 卡片悬停效果 === */
+.card-hover {
+  transition: transform var(--transition-normal), box-shadow var(--transition-normal);
+}
+.card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover);
+}
+
+/* === 按钮焦点环 === */
+.btn-focus-ring:focus-visible {
+  box-shadow: 0 0 0 2px var(--bg-card), 0 0 0 4px var(--color-primary);
+}
+
+
+
+
+
+/* ============================================
+   Hero Section 优化样式
+   ============================================ */
+
+/* 网格背景 */
+.hero-grid-bg {
+  background-image:
+    linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
+  background-size: 40px 40px;
+  animation: gridMove 20s linear infinite;
+}
+
+/* 动态渐变 */
+.hero-gradient-animated {
+  background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 25%, #2563EB 50%, #3B82F6 75%, #60A5FA 100%) !important;
+  background-size: 400% 400% !important;
+  animation: gradientShift 12s ease infinite !important;
+}
+
+
+
+
+
+/* ============================================
+   服务卡片光晕 + 图标效果
+   ============================================ */
+
+.service-card-glow {
+  position: relative;
+  overflow: hidden;
+}
+.service-card-glow::before {
+  content: "";
+  position: absolute;
+  width: 200px;
+  height: 200px;
+  background: radial-gradient(circle, rgba(37,99,235,0.12) 0%, transparent 70%);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  transform: translate(-50%, -50%);
+  left: var(--mouse-x, 50%);
+  top: var(--mouse-y, 50%);
+  z-index: 1;
+}
+.service-card-glow:hover::before {
+  opacity: 1;
+}
+.service-card-glow:hover {
+  transform: translateY(-6px) !important;
+  box-shadow: 0 20px 40px rgba(37,99,235,0.1), 0 8px 16px rgba(0,0,0,0.06) !important;
+}
+
+.service-icon-wrap {
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.4s ease;
+}
+.group:hover .service-icon-wrap {
+  transform: scale(1.08) rotate(-2deg);
+  box-shadow: 0 4px 12px rgba(37,99,235,0.15);
+}
+
+/* ============================================
+   优势卡片增强
+   ============================================ */
+
+.advantage-card {
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.advantage-card:hover {
+  transform: translateY(-8px);
+  box-shadow: 0 16px 32px rgba(0,0,0,0.08);
+}
+.advantage-card .adv-icon {
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.4s ease;
+}
+.advantage-card:hover .adv-icon {
+  transform: scale(1.1) rotate(-3deg);
+  box-shadow: 0 8px 20px rgba(0,0,0,0.08);
+}
+
+/* ============================================
+   CTA 动态渐变
+   ============================================ */
+
+.cta-animated-bg {
+  background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 30%, #2563EB 60%, #1D4ED8 100%) !important;
+  background-size: 300% 300% !important;
+  animation: gradientShift 8s ease infinite !important;
+}
+
+/* ============================================
+   Header 滚动毛玻璃效果
+   ============================================ */
+
+.site-header.header-scrolled {
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  background: rgba(255,255,255,0.82) !important;
+  box-shadow: 0 1px 12px rgba(0,0,0,0.06) !important;
+}
+
+/* ============================================
+   页脚增强
+   ============================================ */
+
+.footer-enhanced {
+  position: relative;
+  overflow: hidden;
+}
+.footer-enhanced::before {
+  content: "";
+  position: absolute;
+  top: -60px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 600px;
+  height: 120px;
+  background: radial-gradient(ellipse, rgba(37,99,235,0.08) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+/* ============================================
+   Ant Design 覆盖样式
+   ============================================ */
+
+/* 统一卡片样式 */
+.ant-card {
+  border-radius: var(--radius-lg) !important;
+  border-color: var(--border-light) !important;
+  box-shadow: var(--shadow-sm) !important;
+}
+
+/* 统一按钮圆角 */
+.ant-btn {
+  border-radius: var(--radius-md) !important;
+}
+
+/* 统一输入框圆角 */
+.ant-input,
+.ant-input-affix-wrapper,
+.ant-select-selector,
+.ant-picker {
+  border-radius: var(--radius-md) !important;
+}
+
+/* Table 样式优化 */
+.ant-table-thead > tr > th {
+  font-weight: 600 !important;
+  color: var(--text-heading) !important;
+  background: var(--bg-base) !important;
+}
+
+.ant-table-tbody > tr > td {
+  color: var(--text-body) !important;
+}
+
+/* Tag 胶囊样式 */
+.ant-tag {
+  border-radius: var(--radius-full) !important;
+  padding: 2px 12px !important;
+  font-size: 12px !important;
+  line-height: 20px !important;
+}
