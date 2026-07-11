@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Form, Input, Button, message, Card, Select } from 'antd'
-import { UserOutlined, LockOutlined, PhoneOutlined, MailOutlined, CheckCircleOutlined } from '@ant-design/icons'
+import { Form, Input, Button, message, Card } from 'antd'
+import { UserOutlined, LockOutlined, PhoneOutlined, MailOutlined, IdcardOutlined } from '@ant-design/icons'
 import api from '../../services/api'
 import { useAuthStore } from '../../stores/auth'
 
@@ -68,59 +68,118 @@ export default function Register() {
     }
   }
 
+  const inputStyle = { height: '48px', borderRadius: '10px', borderColor: '#E2E8F0' }
+
   return (
-    <div className="min-h-[80vh] flex items-center justify-center px-4 py-12">
-      <Card className="w-full max-w-md" style={{ border: 'none', boxShadow: '0 8px 32px rgba(37,99,235,0.08), 0 2px 8px rgba(0,0,0,0.04)', borderRadius: 'var(--radius-lg)' }}>
-        <div className="text-center mb-8">
-          <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-white font-bold text-xl mx-auto mb-4" style={{ background: 'linear-gradient(135deg, #2563EB, #3B82F6)', boxShadow: '0 4px 12px rgba(37,99,235,0.3)' }}>AI</div>
-          <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--text-heading)' }}>创建账号</h1>
-          <p style={{ color: 'var(--text-muted)' }}>免费注册，体验AI技术管家服务</p>
+    <div style={{
+      minHeight: '100vh',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: '1.5rem 1rem',
+      background: 'linear-gradient(135deg, #F8FAFC 0%, #EFF6FF 100%)',
+    }}>
+      <Card className="w-full" style={{
+        maxWidth: '440px',
+        border: 'none',
+        borderRadius: '20px',
+        boxShadow: '0 20px 60px rgba(37,99,235,0.10), 0 8px 24px rgba(0,0,0,0.04)',
+        padding: '2rem 1.75rem',
+      }}>
+        <div style={{ textAlign: 'center', marginBottom: '1.75rem' }}>
+          <div style={{
+            width: '64px',
+            height: '64px',
+            borderRadius: '18px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: '#fff',
+            fontWeight: 700,
+            fontSize: '22px',
+            margin: '0 auto 1rem',
+            background: 'linear-gradient(135deg, #2563EB, #3B82F6)',
+            boxShadow: '0 8px 24px rgba(37,99,235,0.35)',
+          }}>AI</div>
+          <h1 style={{ fontSize: '24px', fontWeight: 700, color: '#1E293B', margin: '0 0 6px' }}>创建账号</h1>
+          <p style={{ color: '#64748B', fontSize: '14px', margin: 0 }}>免费注册，体验AI技术管家服务</p>
         </div>
 
-        <Form form={form} onFinish={onFinish} size="large">
+        <Form form={form} onFinish={onFinish} size="large" requiredMark={false}>
           <Form.Item name="username" rules={[{ required: true, message: '请输入用户名' }]}>
-            <Input prefix={<UserOutlined style={{ color: 'var(--text-light)' }} />} placeholder="用户名" />
+            <Input prefix={<UserOutlined style={{ color: '#94A3B8' }} />} placeholder="用户名" style={inputStyle} />
           </Form.Item>
 
           <Form.Item name="realName" rules={[{ required: true, message: '请输入真实姓名' }]}>
-            <Input placeholder="真实姓名" />
+            <Input prefix={<IdcardOutlined style={{ color: '#94A3B8' }} />} placeholder="真实姓名" style={inputStyle} />
           </Form.Item>
 
-          <Form.Item name="phone" rules={[
-            { required: verificationType === 'phone', message: '请输入手机号' },
-            { pattern: /^1[3-9]\d{9}$/, message: '请输入有效的手机号', validateTrigger: verificationType === 'phone' ? 'onBlur' : 'onChange' },
-          ]}>
-            <Input prefix={<PhoneOutlined style={{ color: 'var(--text-light)' }} />} placeholder="手机号" />
-          </Form.Item>
+          {/* 验证方式切换：胶囊按钮组 */}
+          <div style={{
+            display: 'flex',
+            gap: '8px',
+            marginBottom: '16px',
+            background: '#F1F5F9',
+            padding: '4px',
+            borderRadius: '10px',
+          }}>
+            {(['phone', 'email'] as const).map((type) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => setVerificationType(type)}
+                style={{
+                  flex: 1,
+                  height: '36px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontWeight: 500,
+                  fontSize: '14px',
+                  transition: 'all 0.2s',
+                  background: verificationType === type ? '#2563EB' : 'transparent',
+                  color: verificationType === type ? '#fff' : '#64748B',
+                  boxShadow: verificationType === type ? '0 2px 8px rgba(37,99,235,0.25)' : 'none',
+                }}
+              >
+                {type === 'phone' ? '手机号验证' : '邮箱验证'}
+              </button>
+            ))}
+          </div>
 
-          <Form.Item name="email" rules={[
-            { required: verificationType === 'email', message: '请输入邮箱' },
-            { type: 'email', message: '请输入有效的邮箱', validateTrigger: verificationType === 'email' ? 'onBlur' : 'onChange' },
-          ]}>
-            <Input prefix={<MailOutlined style={{ color: 'var(--text-light)' }} />} placeholder="邮箱" />
-          </Form.Item>
-
-          <Form.Item>
-            <Select
-              value={verificationType}
-              onChange={(value) => setVerificationType(value)}
-              style={{ width: '100%' }}
-              options={[
-                { value: 'phone', label: '手机号验证' },
-                { value: 'email', label: '邮箱验证' },
-              ]}
-            />
-          </Form.Item>
+          {verificationType === 'phone' ? (
+            <Form.Item name="phone" rules={[
+              { required: true, message: '请输入手机号' },
+              { pattern: /^1[3-9]\d{9}$/, message: '请输入有效的手机号' },
+            ]}>
+              <Input prefix={<PhoneOutlined style={{ color: '#94A3B8' }} />} placeholder="手机号" style={inputStyle} />
+            </Form.Item>
+          ) : (
+            <Form.Item name="email" rules={[
+              { required: true, message: '请输入邮箱' },
+              { type: 'email', message: '请输入有效的邮箱' },
+            ]}>
+              <Input prefix={<MailOutlined style={{ color: '#94A3B8' }} />} placeholder="邮箱" style={inputStyle} />
+            </Form.Item>
+          )}
 
           <Form.Item name="code" rules={[{ required: true, message: '请输入验证码' }]}>
-            <div className="flex gap-2">
-              <Input placeholder="验证码" />
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <Input placeholder="验证码" style={{ ...inputStyle, flex: 1 }} />
               <Button
                 type="default"
                 onClick={handleSendCode}
                 loading={codeLoading}
                 disabled={countdown > 0}
-                style={{ width: '120px' }}
+                style={{
+                  width: '120px',
+                  height: '48px',
+                  borderRadius: '10px',
+                  border: countdown > 0 ? '1px solid #E2E8F0' : '1px solid #2563EB',
+                  color: countdown > 0 ? '#94A3B8' : '#2563EB',
+                  background: countdown > 0 ? '#F8FAFC' : '#fff',
+                  fontWeight: 500,
+                }}
               >
                 {countdown > 0 ? `${countdown}s` : '获取验证码'}
               </Button>
@@ -131,21 +190,39 @@ export default function Register() {
             { required: true, message: '请输入密码' },
             { min: 6, message: '密码至少6位' },
           ]}>
-            <Input.Password prefix={<LockOutlined style={{ color: 'var(--text-light)' }} />} placeholder="密码（至少6位）" />
+            <Input.Password prefix={<LockOutlined style={{ color: '#94A3B8' }} />} placeholder="密码（至少6位）" style={inputStyle} />
           </Form.Item>
 
-          <Form.Item>
-            <Button type="primary" htmlType="submit" block loading={loading} style={{ height: 44 }}>
-              <CheckCircleOutlined style={{ marginRight: '0.5rem' }} />
+          <Form.Item style={{ marginBottom: 0 }}>
+            <Button
+              type="primary"
+              htmlType="submit"
+              block
+              loading={loading}
+              style={{
+                height: '48px',
+                borderRadius: '10px',
+                fontWeight: 600,
+                fontSize: '15px',
+                background: 'linear-gradient(135deg, #2563EB, #3B82F6)',
+                border: 'none',
+                boxShadow: '0 4px 12px rgba(37,99,235,0.25)',
+              }}
+            >
               注册
             </Button>
           </Form.Item>
         </Form>
 
-        <p className="text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+        <div style={{
+          textAlign: 'center',
+          marginTop: '1.5rem',
+          fontSize: '14px',
+          color: '#64748B',
+        }}>
           已有账号？
-          <Link to="/login" style={{ color: '#2563EB', fontWeight: 500 }}>立即登录</Link>
-        </p>
+          <Link to="/login" style={{ color: '#2563EB', fontWeight: 600, marginLeft: '4px' }}>立即登录</Link>
+        </div>
       </Card>
     </div>
   )
