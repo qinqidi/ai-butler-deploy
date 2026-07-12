@@ -1,4 +1,4 @@
-import express from 'express'
+﻿import express from 'express'
 import cors from 'cors'
 import path from 'path'
 import { logger } from './middleware/logging'
@@ -19,15 +19,21 @@ import usersRoutes from './modules/users/users.routes'
 const app = express()
 
 // Middleware
-const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:3001').split(',')
+const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:3001').split(',').map(o => o.trim())
 const isPrivateNetworkOrigin = (origin: string): boolean => {
-  return /^http:\/\/192\.168\.\d+\.\d+:\d+$/.test(origin) ||
-         /^http:\/\/10\.\d+\.\d+\.\d+:\d+$/.test(origin) ||
-         /^http:\/\/172\.(1[6-9]|2[0-9]|3[0-1])\.\d+\.\d+:\d+$/.test(origin)
+  return /^https?:\/\/192\.168\.\d+\.\d+(:\d+)?$/.test(origin) ||
+         /^https?:\/\/10\.\d+\.\d+\.\d+(:\d+)?$/.test(origin) ||
+         /^https?:\/\/172\.(1[6-9]|2[0-9]|3[0-1])\.\d+\.\d+(:\d+)?$/.test(origin) ||
+         /^https?:\/\/localhost(:\d+)?$/.test(origin)
+}
+const isAllowedSubdomain = (origin: string): boolean => {
+  return /^https?:\/\/([a-zA-Z0-9-]+\.)?fenskysky\.me(:\d+)?$/.test(origin) ||
+         /^https?:\/\/([a-zA-Z0-9-]+\.)?onrender\.com(:\d+)?$/.test(origin) ||
+         /^https?:\/\/([a-zA-Z0-9-]+\.)?fly\.dev(:\d+)?$/.test(origin)
 }
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin) || (origin && isPrivateNetworkOrigin(origin))) {
+    if (!origin || allowedOrigins.includes(origin) || (origin && (isPrivateNetworkOrigin(origin) || isAllowedSubdomain(origin)))) {
       callback(null, true)
     } else {
       callback(new Error('Not allowed by CORS'))
