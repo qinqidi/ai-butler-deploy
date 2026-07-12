@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { authMiddleware, adminOnly } from '../../middleware/auth'
 import { upload } from '../files/files.controller'
 import {
+  uploadQrCode,
   getPaymentConfig,
   updatePaymentConfig,
   createPayment,
@@ -14,6 +15,7 @@ import {
 const router = Router()
 
 // 收款码配置
+router.post('/upload-qr', authMiddleware, adminOnly, upload.single('file'), uploadQrCode)
 router.get('/config', authMiddleware, getPaymentConfig)
 router.put('/config', authMiddleware, adminOnly, updatePaymentConfig)
 

@@ -5,6 +5,38 @@ import { AppError } from '../../middleware/errorHandler'
 
 // ============ 收款码配置 ============
 
+// POST /api/payments/upload-qr — 上传收款码（管理员）
+export async function uploadQrCode(req: AuthRequest, res: Response) {
+  try {
+    const file = (req as any).file
+    if (!file) {
+      throw new AppError('请选择收款码图片')
+    }
+    const qrType = req.body.qrType || 'wechat'
+    if (!['wechat', 'alipay'].includes(qrType)) {
+      throw new AppError('收款码类型无效')
+    }
+
+    const qrUrl = `/uploads/${file.filename}`
+
+    // 同时保存收款码 URL 到系统配置
+    const configKey = qrType === 'wechat' ? 'payment_wechat_qr' : 'payment_alipay_qr'
+    await prisma.setting.upsert({
+      where: { key: configKey },
+      update: { value: qrUrl },
+      create: { key: configKey, value: qrUrl },
+    })
+
+    res.status(201).json({ qrUrl, qrType })
+  } catch (err: any) {
+    if (err instanceof AppError) {
+      res.status(err.statusCode).json({ error: err.message })
+    } else {
+      res.status(500).json({ error: '上传收款码失败' })
+    }
+  }
+}
+
 // GET /api/payments/config — 获取收款码配置（登录用户均可查看）
 export async function getPaymentConfig(req: AuthRequest, res: Response) {
   try {

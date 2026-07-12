@@ -1,5 +1,5 @@
-import { Card, Row, Col, Table, Tag, Button, Modal, Input, message, Image } from 'antd'
-import { DollarOutlined, WalletOutlined, CreditCardOutlined, RiseOutlined, QrcodeOutlined, CheckOutlined, EyeOutlined } from '@ant-design/icons'
+import { Card, Row, Col, Table, Tag, Button, Modal, Input, message, Image, Select, InputNumber } from 'antd'
+import { DollarOutlined, WalletOutlined, CreditCardOutlined, RiseOutlined, QrcodeOutlined, CheckOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from 'recharts'
 import { useRef, useState } from 'react'
@@ -19,19 +19,35 @@ const methodLabels: Record<string, string> = {
   bank: '银行转账',
 }
 
+const phaseOptions = [
+  { label: '预付款', value: 'prepay' },
+  { label: '里程碑款', value: 'milestone' },
+  { label: '尾款', value: 'final' },
+]
+
+const methodOptions = [
+  { label: '微信支付', value: 'wechat' },
+  { label: '支付宝', value: 'alipay' },
+  { label: '银行转账', value: 'bank' },
+]
+
 export default function Finance() {
   const queryClient = useQueryClient()
   const wechatQrRef = useRef<HTMLInputElement>(null)
   const alipayQrRef = useRef<HTMLInputElement>(null)
   const [proofModal, setProofModal] = useState<string | null>(null)
+  const [createModalOpen, setCreateModalOpen] = useState(false)
+  const [newPayment, setNewPayment] = useState({ orderId: '', amount: 0, method: 'wechat', phase: 'prepay', note: '' })
 
   const { data: paymentsData } = useQuery({ queryKey: ['payments'], queryFn: () => api.get('/payments', { params: { pageSize: 100 } }).then(r => r.data) })
   const { data: statsData } = useQuery({ queryKey: ['dashboard-stats'], queryFn: () => api.get('/dashboard/stats').then(r => r.data) })
   const { data: configData } = useQuery({ queryKey: ['payment-config'], queryFn: () => api.get('/payments/config').then(r => r.data) })
+  const { data: ordersData } = useQuery({ queryKey: ['orders-all'], queryFn: () => api.get('/orders', { params: { pageSize: 200 } }).then(r => r.data) })
 
   const payments = paymentsData?.payments || []
   const stats = statsData?.stats || {}
   const config = configData?.config || {}
+  const orders = ordersData?.orders || []
   const completedPayments = payments.filter((p: any) => p.status === 'completed')
   const totalRevenue = completedPayments.reduce((sum: number, p: any) => sum + p.amount, 0)
   const avgPrice = completedPayments.length ? Math.round(totalRevenue / completedPayments.length) : 0
@@ -49,28 +65,13 @@ export default function Finance() {
   const uploadQrCode = async (file: File, type: 'wechat' | 'alipay') => {
     const formData = new FormData()
     formData.append('file', file)
-    formData.append('type', 'qr_code')
+    formData.append('qrType', type)
     try {
-      const res = await api.post('/files/upload', formData)
-      const qrUrl = res.data.file.fileUrl
-      const configKey = type === 'wechat' ? { wechatQrUrl: qrUrl } : { alipayQrUrl: qrUrl }
-      await api.put('/payments/config', configKey)
+      await api.post('/payments/upload-qr', formData)
       message.success('收款码已更新')
       invalidate()
     } catch (err: any) {
       message.error(err?.response?.data?.error || '上传失败')
-    }
-  }
-
-  // 保存收款账户名
-  const saveName = async (type: 'wechat' | 'alipay', name: string) => {
-    const configKey = type === 'wechat' ? { wechatName: name } : { alipayName: name }
-    try {
-      await api.put('/payments/config', configKey)
-      message.success('收款账户名已保存')
-      invalidate()
-    } catch (err: any) {
-      message.error(err?.response?.data?.error || '保存失败')
     }
   }
 
@@ -79,6 +80,18 @@ export default function Finance() {
     mutationFn: (id: string) => api.post(`/payments/${id}/complete`),
     onSuccess: () => { message.success('已确认收款'); invalidate() },
     onError: (err: any) => message.error(err?.response?.data?.error || '操作失败'),
+  })
+
+  // 创建支付单
+  const createMutation = useMutation({
+    mutationFn: (data: typeof newPayment) => api.post('/payments/create', data),
+    onSuccess: () => {
+      message.success('支付单已创建，客户可在订单追踪页扫码付款')
+      setCreateModalOpen(false)
+      setNewPayment({ orderId: '', amount: 0, method: 'wechat', phase: 'prepay', note: '' })
+      invalidate()
+    },
+    onError: (err: any) => message.error(err?.response?.data?.error || '创建失败'),
   })
 
   const statCards = [
@@ -101,7 +114,7 @@ export default function Finance() {
     },
     {
       title: '状态', dataIndex: 'status', key: 'status', width: 90,
-      render: (v: string) => <Tag style={{ background: v === 'completed' ? '#F0FDF4' : '#FFFBEB', color: v === 'completed' ? '#059669' : '#D97706', border: 'none' }}>{v === 'completed' ? '已完成' : '待确认'}</Tag>
+      render: (v: string) => <Tag style={{ background: v === 'completed' ? '#F0FDF4' : '#FFFBEB', color: v === 'completed' ? '#059669' : '#D97706', border: 'none' }}>{v === 'completed' ? '已完成' : '待付款'}</Tag>
     },
     {
       title: '操作', key: 'action', width: 100,
@@ -145,7 +158,6 @@ export default function Finance() {
               )}
               <input ref={wechatQrRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) uploadQrCode(f, 'wechat'); e.target.value = '' }} />
               <Button style={{ marginTop: '1rem', borderColor: '#059669', color: '#059669', borderRadius: '0.5rem' }} onClick={() => wechatQrRef.current?.click()}>更换微信收款码</Button>
-              {config.payment_wechat_name && <p style={{ marginTop: '0.5rem', fontSize: '0.8125rem', color: '#64748B' }}>收款人：{config.payment_wechat_name}</p>}
             </div>
           </Col>
           {/* 支付宝收款码 */}
@@ -161,7 +173,6 @@ export default function Finance() {
               )}
               <input ref={alipayQrRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) uploadQrCode(f, 'alipay'); e.target.value = '' }} />
               <Button style={{ marginTop: '1rem', borderColor: '#2563EB', color: '#2563EB', borderRadius: '0.5rem' }} onClick={() => alipayQrRef.current?.click()}>更换支付宝收款码</Button>
-              {config.payment_alipay_name && <p style={{ marginTop: '0.5rem', fontSize: '0.8125rem', color: '#64748B' }}>收款人：{config.payment_alipay_name}</p>}
             </div>
           </Col>
         </Row>
@@ -181,9 +192,82 @@ export default function Finance() {
         </Card>
       )}
 
-      <Card title="支付记录" style={{ border: 'none', boxShadow: 'var(--shadow-sm)', borderRadius: 'var(--radius-lg)' }} headStyle={{ borderBottom: '1px solid var(--border-light)', fontWeight: 600, color: 'var(--text-heading)' }} styles={{ body: { padding: 0 } }}>
+      <Card
+        title="支付记录"
+        extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateModalOpen(true)}>创建支付单</Button>}
+        style={{ border: 'none', boxShadow: 'var(--shadow-sm)', borderRadius: 'var(--radius-lg)' }}
+        headStyle={{ borderBottom: '1px solid var(--border-light)', fontWeight: 600, color: 'var(--text-heading)' }}
+        styles={{ body: { padding: 0 } }}
+      >
         <Table columns={columns} dataSource={payments} rowKey="id" pagination={{ pageSize: 20 }} scroll={{ x: 700 }} />
       </Card>
+
+      {/* 创建支付单弹窗 */}
+      <Modal
+        title="创建支付单"
+        open={createModalOpen}
+        onCancel={() => setCreateModalOpen(false)}
+        onOk={() => createMutation.mutate(newPayment)}
+        confirmLoading={createMutation.isPending}
+        okText="创建"
+        cancelText="取消"
+        destroyOnClose
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '0.5rem' }}>
+          <div>
+            <label style={{ display: 'block', marginBottom: '0.375rem', fontSize: '0.875rem', fontWeight: 500, color: '#334155' }}>选择订单</label>
+            <Select
+              showSearch
+              placeholder="搜索订单号或标题"
+              value={newPayment.orderId || undefined}
+              onChange={v => setNewPayment(p => ({ ...p, orderId: v }))}
+              filterOption={(input, option) => (option?.label as string || '').toLowerCase().includes(input.toLowerCase())}
+              options={orders.map((o: any) => ({ label: `${o.orderNo} - ${o.title}`, value: o.id }))}
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div>
+            <label style={{ display: 'block', marginBottom: '0.375rem', fontSize: '0.875rem', fontWeight: 500, color: '#334155' }}>金额</label>
+            <InputNumber
+              value={newPayment.amount || undefined}
+              onChange={v => setNewPayment(p => ({ ...p, amount: v || 0 }))}
+              min={0.01}
+              step={100}
+              precision={2}
+              prefix="¥"
+              placeholder="输入金额"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div>
+            <label style={{ display: 'block', marginBottom: '0.375rem', fontSize: '0.875rem', fontWeight: 500, color: '#334155' }}>支付方式</label>
+            <Select
+              value={newPayment.method}
+              onChange={v => setNewPayment(p => ({ ...p, method: v }))}
+              options={methodOptions}
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div>
+            <label style={{ display: 'block', marginBottom: '0.375rem', fontSize: '0.875rem', fontWeight: 500, color: '#334155' }}>付款阶段</label>
+            <Select
+              value={newPayment.phase}
+              onChange={v => setNewPayment(p => ({ ...p, phase: v }))}
+              options={phaseOptions}
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div>
+            <label style={{ display: 'block', marginBottom: '0.375rem', fontSize: '0.875rem', fontWeight: 500, color: '#334155' }}>备注（可选）</label>
+            <Input.TextArea
+              value={newPayment.note}
+              onChange={e => setNewPayment(p => ({ ...p, note: e.target.value }))}
+              placeholder="如：请于3天内完成支付"
+              rows={2}
+            />
+          </div>
+        </div>
+      </Modal>
 
       {/* 凭证预览弹窗 */}
       <Modal open={!!proofModal} title="付款凭证" footer={null} onCancel={() => setProofModal(null)} width={400}>
