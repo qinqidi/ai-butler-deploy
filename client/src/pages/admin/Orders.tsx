@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { Table, Tag, Input, Select, Button, Card, Badge } from 'antd'
-import { SearchOutlined, ArrowRightOutlined, FilterOutlined, MessageOutlined } from '@ant-design/icons'
+import { SearchOutlined, ArrowRightOutlined, FilterOutlined, MessageOutlined, UserOutlined } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import api from '../../services/api'
@@ -53,6 +53,11 @@ export default function Orders() {
     { title: '订单号', dataIndex: 'orderNo', key: 'orderNo', render: (v: string) => <span className="font-mono text-xs font-medium" style={{ color: '#2563EB' }}>{v}</span> },
     { title: '标题', dataIndex: 'title', key: 'title', ellipsis: true },
     { title: '客户', key: 'client', render: (_: any, r: any) => <span style={{ color: 'var(--text-body)' }}>{r.client?.realName || '-'}</span> },
+    { title: '接单人', key: 'assignee', render: (_: any, r: any) => r.assignee ? (
+      <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full" style={{ background: '#F0FDF4', color: '#059669' }}>
+        <UserOutlined style={{ fontSize: 10 }} /> {r.assignee.realName}
+      </span>
+    ) : <span style={{ color: 'var(--text-light)' }}>未接单</span> },
     { title: '服务', key: 'service', render: (_: any, r: any) => r.service ? <span className="text-xs px-2 py-0.5 rounded" style={{ background: 'var(--bg-base)', color: 'var(--text-muted)' }}>{r.service.icon} {r.service.title}</span> : <span style={{ color: 'var(--text-light)' }}>-</span> },
     { title: '报价', key: 'price', render: (_: any, r: any) => r.quotedPrice ? <span className="font-semibold" style={{ color: '#2563EB' }}>¥{r.quotedPrice}</span> : <span style={{ color: 'var(--text-light)' }}>-</span> },
     { title: '状态', dataIndex: 'status', key: 'status', render: (v: string) => { const s = statusMap[v]; return s ? <Tag style={{ background: s.bg, color: s.color, border: 'none' }}>{s.label}</Tag> : v } },

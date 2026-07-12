@@ -6,6 +6,7 @@ import {
   TeamOutlined, AppstoreOutlined, DollarOutlined,
   PictureOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined,
   HomeOutlined, DownOutlined, SettingOutlined, MessageOutlined,
+  SafetyCertificateOutlined,
 } from '@ant-design/icons'
 import { useAuthStore } from '../stores/auth'
 import { useQuery } from '@tanstack/react-query'
@@ -14,13 +15,17 @@ import api from '../services/api'
 const { Sider, Header, Content } = Layout
 
 /* === 侧边栏菜单项 === */
-const menuItems = [
+const baseMenuItems = [
   { key: '/admin', icon: <DashboardOutlined />, label: '工作台' },
   { key: '/admin/orders', icon: <ShoppingOutlined />, label: '订单管理' },
   { key: '/admin/clients', icon: <TeamOutlined />, label: '客户管理' },
   { key: '/admin/services', icon: <AppstoreOutlined />, label: '服务管理' },
   { key: '/admin/portfolio', icon: <PictureOutlined />, label: '案例管理' },
   { key: '/admin/finance', icon: <DollarOutlined />, label: '财务统计' },
+]
+
+const adminMenuItems = [
+  { key: '/admin/users', icon: <SafetyCertificateOutlined />, label: '权限管理' },
 ]
 
 /* === 侧边栏宽度配置 === */
@@ -31,8 +36,10 @@ export default function AdminLayout() {
   const [collapsed, setCollapsed] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
-  const { user, logout } = useAuthStore()
+  const { user, logout, isSuperAdmin } = useAuthStore()
   const { token: themeToken } = theme.useToken()
+
+  const menuItems = isSuperAdmin() ? [...baseMenuItems, ...adminMenuItems] : baseMenuItems
 
   const { data: unreadCountData } = useQuery({
     queryKey: ['unread-count'],

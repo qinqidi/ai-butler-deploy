@@ -2,7 +2,7 @@ import { Response } from 'express'
 import path from 'path'
 import fs from 'fs'
 import prisma from '../../utils/prisma'
-import { AuthRequest } from '../../middleware/auth'
+import { AuthRequest, isAdminRole } from '../../middleware/auth'
 import { AppError } from '../../middleware/errorHandler'
 import multer from 'multer'
 
@@ -26,7 +26,9 @@ export const upload = multer({
   storage: multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, uploadDir),
     filename: (_req, file, cb) => {
-      const uniqueName = `${Date.now()}-${Math.random().toString(36).slice(2)}${path.extname(file.originalname)}`
+      // multer 默认以 Latin-1 解码 originalname，需转换为 UTF-8 以正确处理中文
+      const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8')
+      const uniqueName = `${Date.now()}-${Math.random().toString(36).slice(2)}${path.extname(originalName)}`
       cb(null, uniqueName)
     },
   }),
@@ -54,9 +56,21 @@ export async function uploadFile(req: AuthRequest, res: Response) {
       throw new AppError('订单ID为必填项')
     }
 
+    // 权限校验：非管理员只能向自己的订单上传文件
+    const order = await prisma.order.findUnique({ where: { id: orderId }, select: { clientId: true } })
+    if (!order) {
+      throw new AppError('订单不存在', 404)
+    }
+    if (!isAdminRole(req.userRole) && order.clientId !== req.userId) {
+      throw new AppError('无权限向此订单上传文件', 403)
+    }
+
+    // 转换文件名为 UTF-8，解决中文乱码
+    const fileName = Buffer.from(file.originalname, 'latin1').toString('utf8')
+
     const fileRecord = await prisma.file.create({
       data: {
-        fileName: file.originalname,
+        fileName,
         fileUrl: `/uploads/${file.filename}`,
         fileSize: file.size,
         mimeType: file.mimetype,
@@ -91,7 +105,7 @@ export async function downloadFile(req: AuthRequest, res: Response) {
     }
 
     // Permission check
-    if (req.userRole !== 'admin' && fileRecord.order.clientId !== req.userId) {
+    if (!isAdminRole(req.userRole) && fileRecord.order.clientId !== req.userId) {
       throw new AppError('无权限访问', 403)
     }
 
@@ -115,14 +129,27 @@ export async function getOrderFiles(req: AuthRequest, res: Response) {
   try {
     const orderId = req.params.id as string
 
+    // 权限校验：非管理员只能查看自己订单的文件
+    const order = await prisma.order.findUnique({ where: { id: orderId }, select: { clientId: true } })
+    if (!order) {
+      throw new AppError('订单不存在', 404)
+    }
+    if (!isAdminRole(req.userRole) && order.clientId !== req.userId) {
+      throw new AppError('无权限访问', 403)
+    }
+
     const files = await prisma.file.findMany({
       where: { orderId },
       orderBy: { createdAt: 'desc' },
     })
 
     res.json({ files })
-  } catch (err) {
-    res.status(500).json({ error: '获取文件列表失败' })
+  } catch (err: any) {
+    if (err instanceof AppError) {
+      res.status(err.statusCode).json({ error: err.message })
+    } else {
+      res.status(500).json({ error: '获取文件列表失败' })
+    }
   }
 }
 
@@ -140,7 +167,7 @@ export async function deleteFile(req: AuthRequest, res: Response) {
       throw new AppError('文件不存在', 404)
     }
 
-    if (req.userRole !== 'admin' && fileRecord.order.clientId !== req.userId) {
+    if (!isAdminRole(req.userRole) && fileRecord.order.clientId !== req.userId) {
       throw new AppError('无权限访问', 403)
     }
 

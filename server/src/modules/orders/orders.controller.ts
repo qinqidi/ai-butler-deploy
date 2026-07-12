@@ -1,8 +1,9 @@
 import { Request, Response } from 'express'
 import prisma from '../../utils/prisma'
-import { AuthRequest } from '../../middleware/auth'
+import { AuthRequest, isAdminRole, isSuperAdminRole } from '../../middleware/auth'
 import { AppError } from '../../middleware/errorHandler'
 import { sendOrderNotification } from '../../utils/email'
+import { createOrderSchema, validateBody } from '../../utils/validation'
 
 // 生成订单号: ORD-YYYYMMDD-NNN
 async function generateOrderNo(): Promise<string> {
@@ -28,11 +29,7 @@ async function generateOrderNo(): Promise<string> {
 // POST /api/orders
 export async function createOrder(req: AuthRequest, res: Response) {
   try {
-    const { title, description, serviceId, requirements, deadline, budgetRange, deadlineOption } = req.body
-
-    if (!title) {
-      throw new AppError('订单标题为必填项')
-    }
+    const { title, description, serviceId, requirements, deadline, deadlineOption } = validateBody(createOrderSchema, req.body)
 
     const orderNo = await generateOrderNo()
 
@@ -92,7 +89,7 @@ export async function getOrders(req: AuthRequest, res: Response) {
     const where: any = {}
 
     // Clients see only their own orders
-    if (req.userRole !== 'admin') {
+    if (!isAdminRole(req.userRole)) {
       where.clientId = req.userId
     }
 
@@ -113,6 +110,7 @@ export async function getOrders(req: AuthRequest, res: Response) {
         include: {
           service: { select: { title: true, icon: true } },
           client: { select: { id: true, realName: true, phone: true } },
+          assignee: { select: { id: true, realName: true, avatar: true } },
           _count: { select: { messages: true, files: true } },
         },
       }),
@@ -135,6 +133,7 @@ export async function getOrderById(req: AuthRequest, res: Response) {
       include: {
         service: true,
         client: { select: { id: true, realName: true, phone: true, email: true, wechatId: true, company: true } },
+        assignee: { select: { id: true, realName: true, avatar: true, role: true, wechatId: true, phone: true } },
         milestones: { orderBy: { sortOrder: 'asc' } },
         files: { orderBy: { createdAt: 'desc' } },
         messages: {
@@ -150,7 +149,7 @@ export async function getOrderById(req: AuthRequest, res: Response) {
     }
 
     // Permission check
-    if (req.userRole !== 'admin' && order.clientId !== req.userId) {
+    if (!isAdminRole(req.userRole) && order.clientId !== req.userId) {
       throw new AppError('无权限访问', 403)
     }
 
@@ -197,8 +196,43 @@ async function checkOrderPermission(req: AuthRequest, orderId: string): Promise<
   if (!order) {
     throw new AppError('订单不存在', 404)
   }
-  if (req.userRole !== 'admin' && order.clientId !== req.userId) {
+  if (!isAdminRole(req.userRole) && order.clientId !== req.userId) {
     throw new AppError('无权限访问', 403)
+  }
+}
+
+// POST /api/orders/:id/assign (admin claims the order)
+export async function assignOrder(req: AuthRequest, res: Response) {
+  try {
+    const id = req.params.id as string
+
+    const existing = await prisma.order.findUnique({ where: { id }, select: { assigneeId: true, status: true } })
+    if (!existing) {
+      throw new AppError('订单不存在', 404)
+    }
+    // 已有接单人时，只有超级管理员可以改派
+    if (existing.assigneeId && !isSuperAdminRole(req.userRole)) {
+      throw new AppError('该订单已被接单，如需改派请联系超级管理员', 400)
+    }
+
+    const order = await prisma.order.update({
+      where: { id },
+      data: {
+        assigneeId: req.userId,
+        assignedAt: new Date(),
+      },
+      include: {
+        assignee: { select: { id: true, realName: true, avatar: true, role: true, wechatId: true, phone: true } },
+      },
+    })
+
+    res.json({ order })
+  } catch (err: any) {
+    if (err instanceof AppError) {
+      res.status(err.statusCode).json({ error: err.message })
+    } else {
+      res.status(500).json({ error: '接单失败' })
+    }
   }
 }
 

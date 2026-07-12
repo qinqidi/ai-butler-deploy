@@ -27,6 +27,5 @@ RUN mkdir -p /app/server/uploads
 EXPOSE 3001
 
 ENV NODE_ENV=production
-ENV DATABASE_URL="file:./prisma/dev.db"
 
 CMD ["sh", "-c", "cd server && npx prisma migrate deploy && node dist/server.js"]

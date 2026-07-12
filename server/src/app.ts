@@ -14,6 +14,7 @@ import messagesRoutes from './modules/messages/messages.routes'
 import paymentsRoutes from './modules/payments/payments.routes'
 import portfoliosRoutes from './modules/portfolios/portfolios.routes'
 import dashboardRoutes from './modules/dashboard/dashboard.routes'
+import usersRoutes from './modules/users/users.routes'
 
 const app = express()
 
@@ -53,6 +54,7 @@ app.use(`${apiPrefix}/messages`, messagesRoutes)
 app.use(`${apiPrefix}/payments`, paymentsRoutes)
 app.use(`${apiPrefix}/portfolios`, portfoliosRoutes)
 app.use(`${apiPrefix}/dashboard`, dashboardRoutes)
+app.use(`${apiPrefix}/users`, usersRoutes)
 
 // Health check
 app.get(`${apiPrefix}/health`, (_req, res) => {

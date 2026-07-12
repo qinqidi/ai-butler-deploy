@@ -70,12 +70,13 @@ export async function sendVerificationCode(target: string, type: 'phone' | 'emai
     emailSendTimestamps.set(target, now)
     try {
       await sendEmailCode(target, code)
-    } catch (err) {
+    } catch (err: any) {
       console.error('[VERIFICATION] Failed to send email:', err)
+      return { success: false, message: `邮件发送失败: ${err.message || '请检查邮箱配置'}` }
     }
   }
 
-  console.log(`[${type.toUpperCase()}] Verification code for ${target}: ${code}`)
+  console.log(`[${type.toUpperCase()}] Verification code sent to ${target}`)
 
   return { success: true }
 }

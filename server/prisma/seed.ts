@@ -8,13 +8,13 @@ async function main() {
 
   const admin = await prisma.user.upsert({
     where: { username: 'admin' },
-    update: {},
+    update: { role: 'super_admin' },
     create: {
       username: 'admin',
       passwordHash: await bcrypt.hash(adminPassword, 10),
       realName: '覃启迪',
       phone: '13800000000',
-      role: 'admin',
+      role: 'super_admin',
     },
   })
 

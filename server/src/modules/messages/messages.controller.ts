@@ -1,6 +1,6 @@
 import { Response } from 'express'
 import prisma from '../../utils/prisma'
-import { AuthRequest } from '../../middleware/auth'
+import { AuthRequest, isAdminRole } from '../../middleware/auth'
 import { AppError } from '../../middleware/errorHandler'
 import { sendMessageNotification } from '../../utils/email'
 
@@ -14,7 +14,7 @@ export async function getMessages(req: AuthRequest, res: Response) {
     if (!order) {
       throw new AppError('订单不存在', 404)
     }
-    if (req.userRole !== 'admin' && order.clientId !== req.userId) {
+    if (!isAdminRole(req.userRole) && order.clientId !== req.userId) {
       throw new AppError('无权限访问', 403)
     }
 
@@ -49,7 +49,7 @@ export async function sendMessage(req: AuthRequest, res: Response) {
     if (!order) {
       throw new AppError('订单不存在', 404)
     }
-    if (req.userRole !== 'admin' && order.clientId !== req.userId) {
+    if (!isAdminRole(req.userRole) && order.clientId !== req.userId) {
       throw new AppError('无权限访问', 403)
     }
 
@@ -68,16 +68,16 @@ export async function sendMessage(req: AuthRequest, res: Response) {
       include: { client: true },
     })
 
-    if (orderWithClient?.client?.email && req.userRole === 'admin') {
+    if (orderWithClient?.client?.email && isAdminRole(req.userRole)) {
       sendMessageNotification(orderWithClient.client.email, orderWithClient.orderNo, message.sender.realName, content)
     }
 
     const adminUsers = await prisma.user.findMany({
-      where: { role: 'admin' },
+      where: { role: { in: ['admin', 'super_admin'] } },
       select: { email: true },
     })
 
-    if (req.userRole !== 'admin') {
+    if (!isAdminRole(req.userRole)) {
       adminUsers.forEach(admin => {
         if (admin.email) {
           sendMessageNotification(admin.email, orderWithClient?.orderNo || '', message.sender.realName, content)
@@ -120,7 +120,7 @@ export async function markOrderMessagesAsRead(req: AuthRequest, res: Response) {
     if (!order) {
       throw new AppError('订单不存在', 404)
     }
-    if (req.userRole !== 'admin' && order.clientId !== req.userId) {
+    if (!isAdminRole(req.userRole) && order.clientId !== req.userId) {
       throw new AppError('无权限访问', 403)
     }
 
@@ -146,7 +146,7 @@ export async function markOrderMessagesAsRead(req: AuthRequest, res: Response) {
 // GET /api/messages/unread-count
 export async function getUnreadCount(req: AuthRequest, res: Response) {
   try {
-    const orderWhere = req.userRole === 'admin'
+    const orderWhere = isAdminRole(req.userRole)
       ? {}
       : { clientId: req.userId }
 
@@ -172,7 +172,7 @@ export async function getUnreadCount(req: AuthRequest, res: Response) {
 // GET /api/messages/unread-by-order
 export async function getUnreadByOrder(req: AuthRequest, res: Response) {
   try {
-    const orderWhere = req.userRole === 'admin'
+    const orderWhere = isAdminRole(req.userRole)
       ? {}
       : { clientId: req.userId }
 

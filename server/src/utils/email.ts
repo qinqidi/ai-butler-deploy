@@ -15,6 +15,52 @@ const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KE
 
 const MAIL_PROVIDER = process.env.MAIL_PROVIDER || 'resend'
 
+const FROM_RESEND = 'AI技术管家 <onboarding@resend.dev>'
+const FROM_SMTP = `"AI技术管家" <${process.env.SMTP_USER || 'noreply@example.com'}>`
+
+/**
+ * 通用邮件发送函数：根据 MAIL_PROVIDER 选择 Resend 或 SMTP 通道
+ * - resend 通道：使用 Resend API，失败时抛错（由调用方决定是否降级）
+ * - smtp 通道：未配置 SMTP_USER 时静默跳过
+ */
+async function sendEmail(to: string, subject: string, html: string): Promise<void> {
+  if (MAIL_PROVIDER === 'resend') {
+    if (!resend) {
+      console.log(`[EMAIL] Skipping email (RESEND_API_KEY not configured): ${subject} to ${to}`)
+      return
+    }
+
+    const { data, error } = await resend.emails.send({
+      from: FROM_RESEND,
+      to,
+      subject,
+      html,
+    })
+
+    if (error) {
+      console.error('[EMAIL] Resend API error:', error)
+      throw new Error(`Resend API error: ${error.message}`)
+    }
+
+    console.log(`[EMAIL] Sent via Resend to ${to}, id: ${data?.id}, subject: ${subject}`)
+    return
+  }
+
+  // SMTP 通道
+  if (!process.env.SMTP_USER) {
+    console.log(`[EMAIL] Skipping email (SMTP not configured): ${subject} to ${to}`)
+    return
+  }
+
+  await transporter.sendMail({
+    from: FROM_SMTP,
+    to,
+    subject,
+    html,
+  })
+  console.log(`[EMAIL] Sent via SMTP to ${to}, subject: ${subject}`)
+}
+
 function buildVerificationHtml(code: string): string {
   return `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
@@ -40,42 +86,7 @@ function buildVerificationHtml(code: string): string {
 export async function sendVerificationCode(to: string, code: string): Promise<void> {
   const subject = `【AI技术管家】验证码`
   const html = buildVerificationHtml(code)
-
-  if (MAIL_PROVIDER === 'resend') {
-    if (!resend) {
-      console.log('[EMAIL] Skipping email (RESEND_API_KEY not configured)')
-      return
-    }
-
-    try {
-      await resend.emails.send({
-        from: 'AI技术管家 <noreply@resend.dev>',
-        to,
-        subject,
-        html,
-      })
-      console.log(`[EMAIL] Sent verification code via Resend to ${to}`)
-    } catch (err) {
-      console.error('[EMAIL] Failed to send verification code via Resend:', err)
-    }
-  } else {
-    if (!process.env.SMTP_USER) {
-      console.log('[EMAIL] Skipping email (SMTP not configured)')
-      return
-    }
-
-    try {
-      await transporter.sendMail({
-        from: `"AI技术管家" <${process.env.SMTP_USER}>`,
-        to,
-        subject,
-        html,
-      })
-      console.log(`[EMAIL] Sent verification code via SMTP to ${to}`)
-    } catch (err) {
-      console.error('[EMAIL] Failed to send verification code via SMTP:', err)
-    }
-  }
+  await sendEmail(to, subject, html)
 }
 
 export async function sendOrderNotification(to: string, orderNo: string, status: string, title: string) {
@@ -109,19 +120,8 @@ export async function sendOrderNotification(to: string, orderNo: string, status:
     </div>
   `
 
-  if (!process.env.SMTP_USER) {
-    console.log(`[EMAIL] Skipping email (SMTP not configured): ${subject} to ${to}`)
-    return
-  }
-
   try {
-    await transporter.sendMail({
-      from: `"AI技术管家" <${process.env.SMTP_USER}>`,
-      to,
-      subject,
-      html,
-    })
-    console.log(`[EMAIL] Sent order notification to ${to}`)
+    await sendEmail(to, subject, html)
   } catch (err) {
     console.error('[EMAIL] Failed to send order notification:', err)
   }
@@ -149,19 +149,8 @@ export async function sendMessageNotification(to: string, orderNo: string, sende
     </div>
   `
 
-  if (!process.env.SMTP_USER) {
-    console.log(`[EMAIL] Skipping email (SMTP not configured): ${subject} to ${to}`)
-    return
-  }
-
   try {
-    await transporter.sendMail({
-      from: `"AI技术管家" <${process.env.SMTP_USER}>`,
-      to,
-      subject,
-      html,
-    })
-    console.log(`[EMAIL] Sent message notification to ${to}`)
+    await sendEmail(to, subject, html)
   } catch (err) {
     console.error('[EMAIL] Failed to send message notification:', err)
   }

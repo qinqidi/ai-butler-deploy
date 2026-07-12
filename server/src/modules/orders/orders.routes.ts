@@ -2,7 +2,8 @@ import { Router } from 'express'
 import { authMiddleware, adminOnly } from '../../middleware/auth'
 import {
   createOrder, getOrders, getOrderById, quoteOrder, confirmOrder,
-  startOrder, deliverOrder, reviewOrder, closeOrder, cancelOrder, updateOrder
+  startOrder, deliverOrder, reviewOrder, closeOrder, cancelOrder, updateOrder,
+  assignOrder,
 } from './orders.controller'
 
 const router = Router()
@@ -12,6 +13,7 @@ router.get('/', authMiddleware, getOrders)
 router.get('/:id', authMiddleware, getOrderById)
 router.put('/:id', authMiddleware, adminOnly, updateOrder)
 router.post('/:id/quote', authMiddleware, adminOnly, quoteOrder)
+router.post('/:id/assign', authMiddleware, adminOnly, assignOrder)
 router.post('/:id/confirm', authMiddleware, confirmOrder)
 router.post('/:id/start', authMiddleware, adminOnly, startOrder)
 router.post('/:id/deliver', authMiddleware, adminOnly, deliverOrder)

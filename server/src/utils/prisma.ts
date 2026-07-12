@@ -1,9 +1,16 @@
 import { PrismaClient } from '@prisma/client'
 
-const prisma = (global as any).prisma || new PrismaClient()
+// 为 globalThis 添加类型声明，避免使用 any
+declare global {
+  // eslint-disable-next-line no-var
+  var __prisma: PrismaClient | undefined
+}
+
+// 开发环境复用全局实例，避免热重载时创建多个连接
+const prisma = globalThis.__prisma ?? new PrismaClient()
 
 if (process.env.NODE_ENV !== 'production') {
-  ;(global as any).prisma = prisma
+  globalThis.__prisma = prisma
 }
 
 export default prisma

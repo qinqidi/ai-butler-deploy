@@ -21,7 +21,7 @@ export default function Portfolio() {
   })
 
   const portfolios = data?.portfolios || []
-  const categories = [...new Set(portfolios.map((p: any) => p.category))]
+  const categories = Array.from(new Set(portfolios.map((p: any) => p.category).filter(Boolean))) as string[]
 
   if (isLoading) {
     return (
@@ -53,7 +53,7 @@ export default function Portfolio() {
               <button
                 key={cat}
                 onClick={() => navigate(`/portfolio?category=${encodeURIComponent(cat)}`)}
-                style={{ padding: '0.5rem 1.25rem', borderRadius: '9999px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#475569', fontSize: '0.875rem', fontWeight: '500', cursor: 'pointer', transition: 'all 0.2s', hover: { borderColor: '#2563EB', color: '#2563EB' } }}
+                style={{ padding: '0.5rem 1.25rem', borderRadius: '9999px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#475569', fontSize: '0.875rem', fontWeight: '500', cursor: 'pointer', transition: 'all 0.2s' }}
               >
                 {cat}
               </button>

@@ -4,6 +4,7 @@ import { Layout, Menu, Button, Dropdown, Avatar, Space, Drawer } from 'antd'
 import {
   UserOutlined, LogoutOutlined, MenuOutlined,
   ShoppingOutlined, DashboardOutlined, DownOutlined,
+  ProfileOutlined,
 } from '@ant-design/icons'
 import { useAuthStore } from '../stores/auth'
 
@@ -39,6 +40,7 @@ export default function ClientLayout() {
   }
 
   const userMenuItems = [
+    { key: 'profile', icon: <ProfileOutlined />, label: '个人资料', onClick: () => navigate('/profile') },
     { key: 'orders', icon: <ShoppingOutlined />, label: '我的订单', onClick: () => navigate('/my/orders') },
     ...(isAdmin() ? [{ key: 'admin', icon: <DashboardOutlined />, label: '管理后台', onClick: () => navigate('/admin') }] : []),
     { type: 'divider' as const },
@@ -55,6 +57,7 @@ export default function ClientLayout() {
     ...navItems,
     ...(user
       ? [
+          { key: 'profile', label: '个人资料', icon: <ProfileOutlined /> },
           { key: 'orders', label: '我的订单', icon: <ShoppingOutlined /> },
           ...(isAdmin() ? [{ key: 'admin', label: '管理后台', icon: <DashboardOutlined /> }] : []),
           { key: 'logout', label: '退出登录', icon: <LogoutOutlined /> },
@@ -151,7 +154,8 @@ export default function ClientLayout() {
           mode="vertical"
           items={mobileMenuItems}
           onClick={(e) => {
-            if (e.key === 'orders') navigate('/my/orders')
+            if (e.key === 'profile') navigate('/profile')
+            else if (e.key === 'orders') navigate('/my/orders')
             else if (e.key === 'admin') navigate('/admin')
             else if (e.key === 'logout') handleLogout()
             setDrawerOpen(false)

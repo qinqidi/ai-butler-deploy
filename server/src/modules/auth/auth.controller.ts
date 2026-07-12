@@ -5,6 +5,10 @@ import prisma from '../../utils/prisma'
 import { AppError } from '../../middleware/errorHandler'
 import { AuthRequest } from '../../middleware/auth'
 import { sendVerificationCode, verifyCode } from './verification.service'
+import {
+  registerSchema, loginSchema, sendCodeSchema, verifyCodeSchema, updateProfileSchema,
+  validateBody,
+} from '../../utils/validation'
 
 function getClientIp(req: Request): string | undefined {
   return (
@@ -14,21 +18,23 @@ function getClientIp(req: Request): string | undefined {
   )
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret'
+const JWT_SECRET = process.env.JWT_SECRET
+if (!JWT_SECRET) {
+  console.error('FATAL: JWT_SECRET environment variable is not set')
+}
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d'
 
 function generateToken(userId: string, role: string) {
+  if (!JWT_SECRET) {
+    throw new AppError('服务器配置错误：JWT_SECRET 未设置', 500)
+  }
   return jwt.sign({ userId, role }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN as any })
 }
 
 // POST /api/auth/register
 export async function register(req: Request, res: Response) {
   try {
-    const { username, password, realName, phone, email, wechatId, company } = req.body
-
-    if (!username || !password || !realName) {
-      throw new AppError('用户名、密码和真实姓名为必填项')
-    }
+    const { username, password, realName, phone, email, wechatId, company } = validateBody(registerSchema, req.body)
 
     const existingUser = await prisma.user.findUnique({ where: { username } })
     if (existingUser) {
@@ -42,8 +48,8 @@ export async function register(req: Request, res: Response) {
         username,
         passwordHash,
         realName,
-        phone,
-        email,
+        phone: phone || undefined,
+        email: email || undefined,
         emailVerified: !!email,
         wechatId,
         company,
@@ -78,11 +84,7 @@ export async function register(req: Request, res: Response) {
 // POST /api/auth/login
 export async function login(req: Request, res: Response) {
   try {
-    const { username, password } = req.body
-
-    if (!username || !password) {
-      throw new AppError('用户名和密码为必填项')
-    }
+    const { username, password } = validateBody(loginSchema, req.body)
 
     const user = await prisma.user.findUnique({ where: { username } })
     if (!user) {
@@ -156,11 +158,17 @@ export async function getMe(req: AuthRequest, res: Response) {
 // PUT /api/auth/profile
 export async function updateProfile(req: AuthRequest, res: Response) {
   try {
-    const { realName, phone, email, wechatId, company } = req.body
+    const { realName, phone, email, wechatId, company } = validateBody(updateProfileSchema, req.body)
 
     const user = await prisma.user.update({
       where: { id: req.userId },
-      data: { realName, phone, email, wechatId, company },
+      data: {
+        realName,
+        phone: phone || undefined,
+        email: email || undefined,
+        wechatId,
+        company,
+      },
       select: {
         id: true,
         username: true,
@@ -183,15 +191,7 @@ export async function updateProfile(req: AuthRequest, res: Response) {
 // POST /api/auth/send-code
 export async function sendCode(req: Request, res: Response) {
   try {
-    const { target, type } = req.body
-
-    if (!target || !type) {
-      throw new AppError('请提供目标手机号或邮箱', 400)
-    }
-
-    if (type !== 'phone' && type !== 'email') {
-      throw new AppError('类型只能是 phone 或 email', 400)
-    }
+    const { target, type } = validateBody(sendCodeSchema, req.body)
 
     const phoneRegex = /^1[3-9]\d{9}$/
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -205,7 +205,7 @@ export async function sendCode(req: Request, res: Response) {
     }
 
     const ip = getClientIp(req)
-    const result = await sendVerificationCode(target, type as 'phone' | 'email', ip)
+    const result = await sendVerificationCode(target, type, ip)
 
     if (!result.success) {
       throw new AppError(result.message || '发送验证码失败')
@@ -224,15 +224,7 @@ export async function sendCode(req: Request, res: Response) {
 // POST /api/auth/resend-code
 export async function resendCode(req: Request, res: Response) {
   try {
-    const { target, type } = req.body
-
-    if (!target || !type) {
-      throw new AppError('请提供目标手机号或邮箱', 400)
-    }
-
-    if (type !== 'phone' && type !== 'email') {
-      throw new AppError('类型只能是 phone 或 email', 400)
-    }
+    const { target, type } = validateBody(sendCodeSchema, req.body)
 
     const phoneRegex = /^1[3-9]\d{9}$/
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -246,7 +238,7 @@ export async function resendCode(req: Request, res: Response) {
     }
 
     const ip = getClientIp(req)
-    const result = await sendVerificationCode(target, type as 'phone' | 'email', ip)
+    const result = await sendVerificationCode(target, type, ip)
 
     if (!result.success) {
       throw new AppError(result.message || '发送验证码失败')
@@ -265,17 +257,9 @@ export async function resendCode(req: Request, res: Response) {
 // POST /api/auth/verify-code
 export async function verifyCodeEndpoint(req: Request, res: Response) {
   try {
-    const { target, type, code } = req.body
+    const { target, type, code } = validateBody(verifyCodeSchema, req.body)
 
-    if (!target || !type || !code) {
-      throw new AppError('请提供目标、类型和验证码', 400)
-    }
-
-    if (type !== 'phone' && type !== 'email') {
-      throw new AppError('类型只能是 phone 或 email', 400)
-    }
-
-    const isValid = verifyCode(target, type as 'phone' | 'email', code)
+    const isValid = verifyCode(target, type, code)
 
     if (!isValid) {
       throw new AppError('验证码无效或已过期', 400)

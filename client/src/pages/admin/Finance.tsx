@@ -1,24 +1,85 @@
-import { Card, Row, Col, Table, Tag } from 'antd'
-import { DollarOutlined, WalletOutlined, CreditCardOutlined, RiseOutlined } from '@ant-design/icons'
-import { useQuery } from '@tanstack/react-query'
+import { Card, Row, Col, Table, Tag, Button, Modal, Input, message, Image } from 'antd'
+import { DollarOutlined, WalletOutlined, CreditCardOutlined, RiseOutlined, QrcodeOutlined, CheckOutlined, EyeOutlined } from '@ant-design/icons'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from 'recharts'
+import { useRef, useState } from 'react'
 import api from '../../services/api'
 
 const COLORS = ['#2563EB', '#059669', '#D97706', '#DC2626', '#7C3AED', '#EC4899']
 
+const phaseLabels: Record<string, string> = {
+  prepay: '预付款',
+  milestone: '里程碑',
+  final: '尾款',
+}
+
+const methodLabels: Record<string, string> = {
+  wechat: '微信支付',
+  alipay: '支付宝',
+  bank: '银行转账',
+}
+
 export default function Finance() {
+  const queryClient = useQueryClient()
+  const wechatQrRef = useRef<HTMLInputElement>(null)
+  const alipayQrRef = useRef<HTMLInputElement>(null)
+  const [proofModal, setProofModal] = useState<string | null>(null)
+
   const { data: paymentsData } = useQuery({ queryKey: ['payments'], queryFn: () => api.get('/payments', { params: { pageSize: 100 } }).then(r => r.data) })
   const { data: statsData } = useQuery({ queryKey: ['dashboard-stats'], queryFn: () => api.get('/dashboard/stats').then(r => r.data) })
+  const { data: configData } = useQuery({ queryKey: ['payment-config'], queryFn: () => api.get('/payments/config').then(r => r.data) })
 
   const payments = paymentsData?.payments || []
   const stats = statsData?.stats || {}
+  const config = configData?.config || {}
   const completedPayments = payments.filter((p: any) => p.status === 'completed')
   const totalRevenue = completedPayments.reduce((sum: number, p: any) => sum + p.amount, 0)
   const avgPrice = completedPayments.length ? Math.round(totalRevenue / completedPayments.length) : 0
 
   const phaseData: Record<string, number> = {}
   completedPayments.forEach((p: any) => { phaseData[p.phase] = (phaseData[p.phase] || 0) + p.amount })
-  const pieData = Object.entries(phaseData).map(([name, value]) => ({ name, value }))
+  const pieData = Object.entries(phaseData).map(([name, value]) => ({ name: phaseLabels[name] || name, value }))
+
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ['payments'] })
+    queryClient.invalidateQueries({ queryKey: ['payment-config'] })
+  }
+
+  // 上传收款码
+  const uploadQrCode = async (file: File, type: 'wechat' | 'alipay') => {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('type', 'qr_code')
+    try {
+      const res = await api.post('/files/upload', formData)
+      const qrUrl = res.data.file.fileUrl
+      const configKey = type === 'wechat' ? { wechatQrUrl: qrUrl } : { alipayQrUrl: qrUrl }
+      await api.put('/payments/config', configKey)
+      message.success('收款码已更新')
+      invalidate()
+    } catch (err: any) {
+      message.error(err?.response?.data?.error || '上传失败')
+    }
+  }
+
+  // 保存收款账户名
+  const saveName = async (type: 'wechat' | 'alipay', name: string) => {
+    const configKey = type === 'wechat' ? { wechatName: name } : { alipayName: name }
+    try {
+      await api.put('/payments/config', configKey)
+      message.success('收款账户名已保存')
+      invalidate()
+    } catch (err: any) {
+      message.error(err?.response?.data?.error || '保存失败')
+    }
+  }
+
+  // 确认收款
+  const completeMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/payments/${id}/complete`),
+    onSuccess: () => { message.success('已确认收款'); invalidate() },
+    onError: (err: any) => message.error(err?.response?.data?.error || '操作失败'),
+  })
 
   const statCards = [
     { title: '总收入', value: totalRevenue, prefix: '¥', icon: <DollarOutlined />, color: '#059669', bg: '#F0FDF4' },
@@ -30,9 +91,24 @@ export default function Finance() {
   const columns = [
     { title: '订单', key: 'order', render: (_: any, r: any) => <span className="font-mono text-xs font-medium" style={{ color: '#2563EB' }}>{r.order?.orderNo || '-'}</span> },
     { title: '金额', key: 'amount', render: (_: any, r: any) => <span className="font-semibold" style={{ color: 'var(--text-heading)' }}>¥{r.amount}</span> },
-    { title: '方式', dataIndex: 'method', key: 'method', render: (v: string) => <Tag style={{ background: '#F1F5F9', color: '#64748B', border: 'none' }}>{v}</Tag> },
-    { title: '阶段', dataIndex: 'phase', key: 'phase' },
-    { title: '状态', dataIndex: 'status', key: 'status', render: (v: string) => <Tag style={{ background: v === 'completed' ? '#F0FDF4' : '#FFFBEB', color: v === 'completed' ? '#059669' : '#D97706', border: 'none' }}>{v === 'completed' ? '已完成' : '待支付'}</Tag> },
+    { title: '方式', dataIndex: 'method', key: 'method', render: (v: string) => <Tag style={{ background: '#F1F5F9', color: '#64748B', border: 'none' }}>{methodLabels[v] || v}</Tag> },
+    { title: '阶段', dataIndex: 'phase', key: 'phase', render: (v: string) => phaseLabels[v] || v },
+    {
+      title: '凭证', key: 'proof', width: 80,
+      render: (_: any, r: any) => r.paymentProof
+        ? <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => setProofModal(r.paymentProof)}>查看</Button>
+        : <span style={{ color: '#CBD5E1', fontSize: '0.75rem' }}>-</span>
+    },
+    {
+      title: '状态', dataIndex: 'status', key: 'status', width: 90,
+      render: (v: string) => <Tag style={{ background: v === 'completed' ? '#F0FDF4' : '#FFFBEB', color: v === 'completed' ? '#059669' : '#D97706', border: 'none' }}>{v === 'completed' ? '已完成' : '待确认'}</Tag>
+    },
+    {
+      title: '操作', key: 'action', width: 100,
+      render: (_: any, r: any) => r.status !== 'completed'
+        ? <Button size="small" type="primary" icon={<CheckOutlined />} loading={completeMutation.isPending} onClick={() => completeMutation.mutate(r.id)}>确认收款</Button>
+        : <span style={{ color: '#CBD5E1', fontSize: '0.75rem' }}>已完成</span>
+    },
   ]
 
   return (
@@ -53,6 +129,44 @@ export default function Finance() {
         ))}
       </Row>
 
+      {/* 收款码管理 */}
+      <Card title={<span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}><QrcodeOutlined /> 收款码管理</span>} style={{ border: 'none', boxShadow: 'var(--shadow-sm)', borderRadius: 'var(--radius-lg)' }} headStyle={{ borderBottom: '1px solid var(--border-light)', fontWeight: 600, color: 'var(--text-heading)' }}>
+        <Row gutter={[24, 24]}>
+          {/* 微信收款码 */}
+          <Col xs={24} md={12}>
+            <div style={{ textAlign: 'center', padding: '1rem', borderRadius: '0.75rem', background: '#F0FDF4', border: '1px solid #DCFCE7' }}>
+              <h3 style={{ color: '#059669', fontSize: '1rem', fontWeight: 600, marginBottom: '1rem' }}>微信收款码</h3>
+              {config.payment_wechat_qr ? (
+                <Image src={config.payment_wechat_qr} alt="微信收款码" style={{ width: 160, height: 160, borderRadius: '0.5rem', objectFit: 'cover' }} />
+              ) : (
+                <div style={{ width: 160, height: 160, margin: '0 auto', borderRadius: '0.5rem', background: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px dashed #BBF7D0' }}>
+                  <span style={{ color: '#86EFAC', fontSize: '0.875rem' }}>未上传</span>
+                </div>
+              )}
+              <input ref={wechatQrRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) uploadQrCode(f, 'wechat'); e.target.value = '' }} />
+              <Button style={{ marginTop: '1rem', borderColor: '#059669', color: '#059669', borderRadius: '0.5rem' }} onClick={() => wechatQrRef.current?.click()}>更换微信收款码</Button>
+              {config.payment_wechat_name && <p style={{ marginTop: '0.5rem', fontSize: '0.8125rem', color: '#64748B' }}>收款人：{config.payment_wechat_name}</p>}
+            </div>
+          </Col>
+          {/* 支付宝收款码 */}
+          <Col xs={24} md={12}>
+            <div style={{ textAlign: 'center', padding: '1rem', borderRadius: '0.75rem', background: '#EFF6FF', border: '1px solid #DBEAFE' }}>
+              <h3 style={{ color: '#2563EB', fontSize: '1rem', fontWeight: 600, marginBottom: '1rem' }}>支付宝收款码</h3>
+              {config.payment_alipay_qr ? (
+                <Image src={config.payment_alipay_qr} alt="支付宝收款码" style={{ width: 160, height: 160, borderRadius: '0.5rem', objectFit: 'cover' }} />
+              ) : (
+                <div style={{ width: 160, height: 160, margin: '0 auto', borderRadius: '0.5rem', background: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px dashed #BFDBFE' }}>
+                  <span style={{ color: '#93C5FD', fontSize: '0.875rem' }}>未上传</span>
+                </div>
+              )}
+              <input ref={alipayQrRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) uploadQrCode(f, 'alipay'); e.target.value = '' }} />
+              <Button style={{ marginTop: '1rem', borderColor: '#2563EB', color: '#2563EB', borderRadius: '0.5rem' }} onClick={() => alipayQrRef.current?.click()}>更换支付宝收款码</Button>
+              {config.payment_alipay_name && <p style={{ marginTop: '0.5rem', fontSize: '0.8125rem', color: '#64748B' }}>收款人：{config.payment_alipay_name}</p>}
+            </div>
+          </Col>
+        </Row>
+      </Card>
+
       {pieData.length > 0 && (
         <Card title="收入分布" style={{ border: 'none', boxShadow: 'var(--shadow-sm)', borderRadius: 'var(--radius-lg)' }} headStyle={{ borderBottom: '1px solid var(--border-light)', fontWeight: 600, color: 'var(--text-heading)' }}>
           <ResponsiveContainer width="100%" height={320}>
@@ -68,8 +182,13 @@ export default function Finance() {
       )}
 
       <Card title="支付记录" style={{ border: 'none', boxShadow: 'var(--shadow-sm)', borderRadius: 'var(--radius-lg)' }} headStyle={{ borderBottom: '1px solid var(--border-light)', fontWeight: 600, color: 'var(--text-heading)' }} styles={{ body: { padding: 0 } }}>
-        <Table columns={columns} dataSource={payments} rowKey="id" pagination={{ pageSize: 20 }} />
+        <Table columns={columns} dataSource={payments} rowKey="id" pagination={{ pageSize: 20 }} scroll={{ x: 700 }} />
       </Card>
+
+      {/* 凭证预览弹窗 */}
+      <Modal open={!!proofModal} title="付款凭证" footer={null} onCancel={() => setProofModal(null)} width={400}>
+        {proofModal && <Image src={proofModal} alt="付款凭证" style={{ width: '100%', borderRadius: '0.5rem' }} />}
+      </Modal>
     </div>
   )
 }

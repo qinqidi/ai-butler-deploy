@@ -29,10 +29,27 @@ export const authMiddleware = (req: AuthRequest, res: Response, next: NextFuncti
 }
 
 export const adminOnly = (req: AuthRequest, res: Response, next: NextFunction) => {
-  if (req.userRole !== 'admin') {
+  if (req.userRole !== 'admin' && req.userRole !== 'super_admin') {
     return res.status(403).json({ error: '无权限访问' })
   }
   next()
+}
+
+export const superAdminOnly = (req: AuthRequest, res: Response, next: NextFunction) => {
+  if (req.userRole !== 'super_admin') {
+    return res.status(403).json({ error: '需要超级管理员权限' })
+  }
+  next()
+}
+
+// 判断是否为管理员角色（admin 或 super_admin）
+export const isAdminRole = (role?: string): boolean => {
+  return role === 'admin' || role === 'super_admin'
+}
+
+// 判断是否为超级管理员
+export const isSuperAdminRole = (role?: string): boolean => {
+  return role === 'super_admin'
 }
 
 export const optionalAuth = (req: AuthRequest, res: Response, next: NextFunction) => {

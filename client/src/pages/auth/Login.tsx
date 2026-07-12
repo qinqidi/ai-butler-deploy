@@ -17,7 +17,7 @@ export default function Login() {
       const { token, user } = res.data
       setAuth(token, user)
       message.success('登录成功')
-      navigate(user.role === 'admin' ? '/admin' : '/')
+      navigate(user.role === 'admin' || user.role === 'super_admin' ? '/admin' : '/')
     } catch (err: any) {
       message.error(err.response?.data?.error || '登录失败')
     } finally {

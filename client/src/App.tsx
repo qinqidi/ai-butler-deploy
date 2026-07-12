@@ -4,11 +4,13 @@ import ClientLayout from './layouts/ClientLayout'
 import AdminLayout from './layouts/AdminLayout'
 import ErrorBoundary from './components/ErrorBoundary'
 import PageLoading from './components/PageLoading'
+import RequireRole from './components/RequireRole'
 
 // Client pages - lazy loaded
 const Home = lazy(() => import('./pages/home'))
 const Login = lazy(() => import('./pages/auth/Login'))
 const Register = lazy(() => import('./pages/auth/Register'))
+const Profile = lazy(() => import('./pages/auth/Profile'))
 const Services = lazy(() => import('./pages/services'))
 const ServiceDetail = lazy(() => import('./pages/services/Detail'))
 const NewOrder = lazy(() => import('./pages/order/New'))
@@ -26,6 +28,7 @@ const AdminClients = lazy(() => import('./pages/admin/Clients'))
 const AdminServices = lazy(() => import('./pages/admin/Services'))
 const AdminFinance = lazy(() => import('./pages/admin/Finance'))
 const AdminPortfolio = lazy(() => import('./pages/admin/Portfolio'))
+const AdminUsers = lazy(() => import('./pages/admin/Users'))
 
 function LazyLoad({ children }: { children: React.ReactNode }) {
   return (
@@ -51,11 +54,12 @@ export default function App() {
           <Route path="/portfolio/:id" element={<LazyLoad><PortfolioDetail /></LazyLoad>} />
           <Route path="/login" element={<LazyLoad><Login /></LazyLoad>} />
           <Route path="/register" element={<LazyLoad><Register /></LazyLoad>} />
+          <Route path="/profile" element={<LazyLoad><Profile /></LazyLoad>} />
           <Route path="*" element={<LazyLoad><NotFound /></LazyLoad>} />
         </Route>
 
-        {/* Admin routes */}
-        <Route path="/admin" element={<LazyLoad><AdminLayout /></LazyLoad>}>
+        {/* Admin routes - 受 RequireRole 守卫保护 */}
+        <Route path="/admin" element={<RequireRole role="admin"><LazyLoad><AdminLayout /></LazyLoad></RequireRole>}>
           <Route index element={<LazyLoad><Dashboard /></LazyLoad>} />
           <Route path="orders" element={<LazyLoad><AdminOrders /></LazyLoad>} />
           <Route path="orders/:id" element={<LazyLoad><AdminOrderDetail /></LazyLoad>} />
@@ -63,6 +67,7 @@ export default function App() {
           <Route path="services" element={<LazyLoad><AdminServices /></LazyLoad>} />
           <Route path="finance" element={<LazyLoad><AdminFinance /></LazyLoad>} />
           <Route path="portfolio" element={<LazyLoad><AdminPortfolio /></LazyLoad>} />
+          <Route path="users" element={<RequireRole role="super_admin"><LazyLoad><AdminUsers /></LazyLoad></RequireRole>} />
         </Route>
       </Routes>
     </ErrorBoundary>

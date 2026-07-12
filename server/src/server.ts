@@ -10,7 +10,9 @@ app.listen(PORT, '0.0.0.0', () => {
   const interfaces = os.networkInterfaces()
   let ipAddress = '127.0.0.1'
   for (const name of Object.keys(interfaces)) {
-    for (const iface of interfaces[name]) {
+    const ifaces = interfaces[name]
+    if (!ifaces) continue
+    for (const iface of ifaces) {
       if (iface.family === 'IPv4' && !iface.internal) {
         ipAddress = iface.address
         break
