@@ -1,4 +1,3 @@
-// Vercel Serverless Function - AI Butler Backend
-const appModule = require('../server/dist/app');
-const app = appModule.default || appModule;
+// Vercel Serverless Function wrapper for Express app
+const app = require('../server/dist/app').default || require('../server/dist/app');
 module.exports = app;
