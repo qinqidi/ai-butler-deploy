@@ -1,4 +1,4 @@
-import express from 'express'
+﻿import express from 'express'
 import cors from 'cors'
 import path from 'path'
 import { logger } from './middleware/logging'
@@ -19,7 +19,7 @@ import usersRoutes from './modules/users/users.routes'
 const app = express()
 
 // Middleware
-const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:3001').split(',')
+const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:3001').split(',').map((o: string) => o.trim())
 const isPrivateNetworkOrigin = (origin: string): boolean => {
   return /^http:\/\/192\.168\.\d+\.\d+:\d+$/.test(origin) ||
          /^http:\/\/10\.\d+\.\d+\.\d+:\d+$/.test(origin) ||
