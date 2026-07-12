@@ -1,0 +1,7 @@
+{
+  "buildCommand": "cd server && npm install --include=dev && npx prisma generate && npx tsc",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/api" }
+  ],
+  "framework": null
+}
