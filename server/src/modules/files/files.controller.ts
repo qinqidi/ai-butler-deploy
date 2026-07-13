@@ -7,10 +7,17 @@ import { AppError } from '../../middleware/errorHandler'
 import multer from 'multer'
 
 const uploadDir = process.env.UPLOAD_DIR || './uploads'
+const isVercel = !!process.env.VERCEL
 
-// Ensure upload directory exists
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true })
+// Ensure upload directory exists (only in non-Vercel environments)
+if (!isVercel) {
+  try {
+    if (!fs.existsSync(uploadDir)) {
+      fs.mkdirSync(uploadDir, { recursive: true })
+    }
+  } catch (e) {
+    console.warn('[files] Could not create upload directory:', e)
+  }
 }
 
 const allowedMimeTypes = [
@@ -22,16 +29,21 @@ const allowedMimeTypes = [
   'text/plain', 'text/markdown',
 ]
 
+// Use memory storage on Vercel (no persistent disk), disk storage otherwise
+const storage = isVercel
+  ? multer.memoryStorage()
+  : multer.diskStorage({
+      destination: (_req, _file, cb) => cb(null, uploadDir),
+      filename: (_req, file, cb) => {
+        // multer 默认以 Latin-1 解码 originalname，需转换为 UTF-8 以正确处理中文
+        const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8')
+        const uniqueName = `${Date.now()}-${Math.random().toString(36).slice(2)}${path.extname(originalName)}`
+        cb(null, uniqueName)
+      },
+    })
+
 export const upload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, uploadDir),
-    filename: (_req, file, cb) => {
-      // multer 默认以 Latin-1 解码 originalname，需转换为 UTF-8 以正确处理中文
-      const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8')
-      const uniqueName = `${Date.now()}-${Math.random().toString(36).slice(2)}${path.extname(originalName)}`
-      cb(null, uniqueName)
-    },
-  }),
+  storage,
   limits: { fileSize: parseInt(process.env.MAX_FILE_SIZE || '52428800') },
   fileFilter: (_req, file, cb) => {
     if (allowedMimeTypes.includes(file.mimetype)) {
@@ -41,6 +53,17 @@ export const upload = multer({
     }
   },
 })
+
+// Helper to get file URL from multer file object
+function getFileUrl(file: Express.Multer.File): string {
+  if (isVercel) {
+    // On Vercel, store as base64 data URL
+    const base64 = file.buffer.toString('base64')
+    return `data:${file.mimetype};base64,${base64}`
+  }
+  // On traditional hosting, store file path
+  return `/uploads/${file.filename}`
+}
 
 // POST /api/files/upload
 export async function uploadFile(req: AuthRequest, res: Response) {
@@ -68,10 +91,12 @@ export async function uploadFile(req: AuthRequest, res: Response) {
     // 转换文件名为 UTF-8，解决中文乱码
     const fileName = Buffer.from(file.originalname, 'latin1').toString('utf8')
 
+    const fileUrl = getFileUrl(file)
+
     const fileRecord = await prisma.file.create({
       data: {
         fileName,
-        fileUrl: `/uploads/${file.filename}`,
+        fileUrl,
         fileSize: file.size,
         mimeType: file.mimetype,
         type: type || 'attachment',
@@ -85,6 +110,7 @@ export async function uploadFile(req: AuthRequest, res: Response) {
     if (err instanceof AppError) {
       res.status(err.statusCode).json({ error: err.message })
     } else {
+      console.error('[uploadFile]', err?.message || err)
       res.status(500).json({ error: '上传文件失败' })
     }
   }
@@ -109,6 +135,21 @@ export async function downloadFile(req: AuthRequest, res: Response) {
       throw new AppError('无权限访问', 403)
     }
 
+    // On Vercel, files are stored as base64 data URLs
+    if (isVercel || fileRecord.fileUrl.startsWith('data:')) {
+      // Extract mime type and base64 data
+      const match = fileRecord.fileUrl.match(/^data:([^;]+);base64,(.+)$/)
+      if (match) {
+        const mimeType = match[1]
+        const base64Data = match[2]
+        const buffer = Buffer.from(base64Data, 'base64')
+        res.setHeader('Content-Type', mimeType)
+        res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(fileRecord.fileName)}`)
+        return res.send(buffer)
+      }
+    }
+
+    // Traditional file system download
     const filePath = path.resolve(uploadDir, path.basename(fileRecord.fileUrl))
     if (!fs.existsSync(filePath)) {
       throw new AppError('文件不存在', 404)
@@ -119,6 +160,7 @@ export async function downloadFile(req: AuthRequest, res: Response) {
     if (err instanceof AppError) {
       res.status(err.statusCode).json({ error: err.message })
     } else {
+      console.error('[downloadFile]', err?.message || err)
       res.status(500).json({ error: '下载文件失败' })
     }
   }
@@ -171,10 +213,12 @@ export async function deleteFile(req: AuthRequest, res: Response) {
       throw new AppError('无权限访问', 403)
     }
 
-    // Delete physical file
-    const filePath = path.resolve(uploadDir, path.basename(fileRecord.fileUrl))
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath)
+    // Delete physical file only in non-Vercel environments
+    if (!isVercel && !fileRecord.fileUrl.startsWith('data:')) {
+      const filePath = path.resolve(uploadDir, path.basename(fileRecord.fileUrl))
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath)
+      }
     }
 
     await prisma.file.delete({ where: { id } })
@@ -184,6 +228,7 @@ export async function deleteFile(req: AuthRequest, res: Response) {
     if (err instanceof AppError) {
       res.status(err.statusCode).json({ error: err.message })
     } else {
+      console.error('[deleteFile]', err?.message || err)
       res.status(500).json({ error: '删除文件失败' })
     }
   }

@@ -2,8 +2,26 @@ import { Response } from 'express'
 import prisma from '../../utils/prisma'
 import { AuthRequest, adminOnly, isAdminRole } from '../../middleware/auth'
 import { AppError } from '../../middleware/errorHandler'
+import multer from 'multer'
 
-// ============ 收款码配置 ============
+// ============ 图片上传统一用内存存储（Vercel 无持久化磁盘） ============
+
+const imageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+  fileFilter: (_req, file, cb) => {
+    if (['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(file.mimetype)) {
+      cb(null, true)
+    } else {
+      cb(new Error('仅支持 JPG/PNG/GIF/WebP 图片'))
+    }
+  },
+})
+
+// 收款码上传（兼容旧变量名）
+export const qrUpload = imageUpload
+// 付款凭证上传
+export const proofUpload = imageUpload
 
 // POST /api/payments/upload-qr — 上传收款码（管理员）
 export async function uploadQrCode(req: AuthRequest, res: Response) {
@@ -17,21 +35,23 @@ export async function uploadQrCode(req: AuthRequest, res: Response) {
       throw new AppError('收款码类型无效')
     }
 
-    const qrUrl = `/uploads/${file.filename}`
+    // 使用 base64 data URL 存储（Vercel 无持久化磁盘，不可存路径）
+    const base64 = file.buffer.toString('base64')
+    const dataUrl = `data:${file.mimetype};base64,${base64}`
 
-    // 同时保存收款码 URL 到系统配置
     const configKey = qrType === 'wechat' ? 'payment_wechat_qr' : 'payment_alipay_qr'
     await prisma.setting.upsert({
       where: { key: configKey },
-      update: { value: qrUrl },
-      create: { key: configKey, value: qrUrl },
+      update: { value: dataUrl },
+      create: { key: configKey, value: dataUrl },
     })
 
-    res.status(201).json({ qrUrl, qrType })
+    res.status(201).json({ qrUrl: dataUrl, qrType })
   } catch (err: any) {
     if (err instanceof AppError) {
       res.status(err.statusCode).json({ error: err.message })
     } else {
+      console.error('[uploadQrCode]', err?.message || err)
       res.status(500).json({ error: '上传收款码失败' })
     }
   }
@@ -194,9 +214,13 @@ export async function uploadPaymentProof(req: AuthRequest, res: Response) {
       throw new AppError('该支付单已完成，无需上传凭证')
     }
 
+    // 使用 base64 data URL 存储（Vercel 无持久化磁盘）
+    const base64 = file.buffer.toString('base64')
+    const dataUrl = `data:${file.mimetype};base64,${base64}`
+
     const updated = await prisma.payment.update({
       where: { id },
-      data: { paymentProof: `/uploads/${file.filename}` },
+      data: { paymentProof: dataUrl },
     })
 
     res.json({ payment: updated })
@@ -204,6 +228,7 @@ export async function uploadPaymentProof(req: AuthRequest, res: Response) {
     if (err instanceof AppError) {
       res.status(err.statusCode).json({ error: err.message })
     } else {
+      console.error('[uploadPaymentProof]', err?.message || err)
       res.status(500).json({ error: '上传凭证失败' })
     }
   }
