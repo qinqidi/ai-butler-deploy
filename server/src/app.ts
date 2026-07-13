@@ -19,25 +19,9 @@ import usersRoutes from './modules/users/users.routes'
 
 const app = express()
 
-// Middleware
-const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:3001').split(',').map((o: string) => o.trim())
-const isPrivateNetworkOrigin = (origin: string): boolean => {
-  return /^http:\/\/192\.168\.\d+\.\d+:\d+$/.test(origin) ||
-         /^http:\/\/10\.\d+\.\d+\.\d+:\d+$/.test(origin) ||
-         /^http:\/\/172\.(1[6-9]|2[0-9]|3[0-1])\.\d+\.\d+:\d+$/.test(origin)
-}
-const isAllowedDomain = (origin: string): boolean => {
-  return /^https?:\/\/(www\.)?(hbbcy\.cn|fenskysky\.me|aiguanjia\.fenskysky\.me)(\/.*)?$/.test(origin) ||
-         /^https?:\/\/.*\.vercel\.app(\/.*)?$/.test(origin)
-}
+// Middleware - Allow all origins for public API
 app.use(cors({
-  origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin) || (origin && (isPrivateNetworkOrigin(origin) || isAllowedDomain(origin)))) {
-      callback(null, true)
-    } else {
-      callback(new Error('Not allowed by CORS'))
-    }
-  },
+  origin: true,
   credentials: true,
 }))
 app.use(express.json({ limit: '10mb' }))
