@@ -1,6 +1,7 @@
 import express from 'express'
 import cors from 'cors'
 import path from 'path'
+import fs from 'fs'
 import { logger } from './middleware/logging'
 import { errorHandler } from './middleware/errorHandler'
 
@@ -25,9 +26,13 @@ const isPrivateNetworkOrigin = (origin: string): boolean => {
          /^http:\/\/10\.\d+\.\d+\.\d+:\d+$/.test(origin) ||
          /^http:\/\/172\.(1[6-9]|2[0-9]|3[0-1])\.\d+\.\d+:\d+$/.test(origin)
 }
+const isAllowedDomain = (origin: string): boolean => {
+  return /^https?:\/\/(www\.)?(hbbcy\.cn|fenskysky\.me|aiguanjia\.fenskysky\.me)(\/.*)?$/.test(origin) ||
+         /^https?:\/\/.*\.vercel\.app(\/.*)?$/.test(origin)
+}
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin) || (origin && isPrivateNetworkOrigin(origin))) {
+    if (!origin || allowedOrigins.includes(origin) || (origin && (isPrivateNetworkOrigin(origin) || isAllowedDomain(origin)))) {
       callback(null, true)
     } else {
       callback(new Error('Not allowed by CORS'))
@@ -39,8 +44,16 @@ app.use(express.json({ limit: '10mb' }))
 app.use(express.urlencoded({ extended: true }))
 app.use(logger)
 
-// Static files for uploads
-app.use('/uploads', express.static(path.resolve(process.env.UPLOAD_DIR || './uploads')))
+// Static files for uploads (only in non-Vercel environments where disk is persistent)
+if (!process.env.VERCEL) {
+  const uploadDir = path.resolve(process.env.UPLOAD_DIR || './uploads')
+  if (fs.existsSync(uploadDir)) {
+    app.use('/uploads', express.static(uploadDir))
+  }
+} else {
+  // On Vercel, images are stored as base64 in DB, no static uploads needed
+  app.use('/uploads', express.static(path.resolve('./uploads')))
+}
 
 // API Routes
 const apiPrefix = process.env.API_PREFIX || '/api/v1'
